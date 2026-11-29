@@ -407,15 +407,11 @@
   }
   // 入れられる日の外（媒体のきまり）だけの失敗は、出さない（2026/11/29 店長「決まりきった事だからエラーにする必要がない」）
   //   ・口コミ情報局 28日先まで（前のロボットの記録）
-  //   ・駅チカ：4日先からは保存しても入らない（11/28 の記録）→ 今のロボットは「まだ入れられない日」にしている
+  //   ・駅チカ：2026/11/30 から7日ぜんぶ入れる（入らなかった日は、かくさずに出す）
   const addDays = (ds, n) => { const d = new Date(ds + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
   function rangeOnly(r){
     const e = String(r.error_text || '');
     if(/出勤画面にない日です[^／]*28日先まで/.test(e)) return true;
-    if(/^ekichika:/.test(String(r.store_key || ''))){
-      const ds = [...new Set(e.match(/\d{4}-\d\d-\d\d/g) || [])], base = new Date(new Date(r.at).getTime() + 3 * 3600e3).toISOString().slice(0, 10);
-      return ds.length > 0 && ds.every(d => d >= addDays(base, 4));
-    }
     return false;
   }
   // エラーを短く：なぜ（why）と、次にやること（act：retry＝もう一度入れる・report＝店長に報告・ok＝わかった）

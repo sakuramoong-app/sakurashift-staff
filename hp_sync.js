@@ -423,6 +423,7 @@
     e = String(e || '');
     if(/ログインでき|認証エラー|login/i.test(e)) return { why: 'ログインできませんでした', act: 'retry' };
     if(/5:50|6:30/.test(e)) return { why: '朝5:50〜6:30は入れられない時間でした', act: 'retry' };
+    { const m = e.match(/(\S+?)に「(.+?)」が(\d+)人います/); if(m) return { why: `${m[1]}に「${m[2]}」が${m[3]}人います → 使っていないほうを消してください（明日の朝に入ります）`, act: 'ok' }; }
     if(/ダミー名が入っていない/.test(e)) return { why: 'キャスト管理にダミー名がありません', act: 'ok' };
     if(/フォーム|形が変わ|門番|読めませんでした|parse/i.test(e)) return { why: 'ロボットが読めませんでした（媒体の画面が変わったかも）', act: 'report' };
     if(/がいません|見つかりません/.test(e)) return { why: 'この子が媒体に見つかりませんでした（名前がちがうかも）', act: 'retry' };

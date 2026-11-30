@@ -419,6 +419,7 @@
   // エラーを短く：なぜ（why）と、次にやること（act：retry＝もう一度入れる・report＝店長に報告・ok＝わかった）
   function shortWhy(e){
     e = String(e || '');
+    if(/ポータルからログイン/.test(e)) return { why: 'シフトアプリのログインが切れていました → ポータルから入りなおして、もう一度入れる', act: 'retry' };   // 11/30 おりひめ（らん 17:12）
     if(/ログインでき|認証エラー|login/i.test(e)) return { why: 'ログインできませんでした', act: 'retry' };
     if(/5:50|6:30/.test(e)) return { why: '朝5:50〜6:30は入れられない時間でした', act: 'retry' };
     { const m = e.match(/(\S+?)に「(.+?)」が(\d+)人います/); if(m) return { why: `${m[1]}に「${m[2]}」が${m[3]}人います → 使っていないほうを消してください（明日の朝に入ります）`, act: 'ok' }; }

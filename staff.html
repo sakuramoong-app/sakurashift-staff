@@ -424,7 +424,8 @@
     <div class="search-card">
       <input class="search-input" id="searchInput" placeholder="🔍 キャスト名で検索" oninput="StaffApp.setSearch(this.value)">
       <button class="filter-chip active" data-f="all" onclick="StaffApp.setFilter('all')">すべて</button>
-      <button class="filter-chip" data-f="today" onclick="StaffApp.setFilter('today')">本日入力可能</button>
+      <!-- 11/30 店長「本日入力可能いらない」：ロボットが入れる・朝のチェック・赤い枠「やること」で足りるので かくす（しくみは残す） -->
+      <button class="filter-chip" data-f="today" style="display:none" onclick="StaffApp.setFilter('today')">本日入力可能</button>
       <button class="btn btn-soft" id="todayBulkBtn" style="color:#6B5BB8;font-weight:900" onclick="StaffApp.bulkTodayHp()" title="受理ずみで、まだ公式HP・媒体に入れていない週（来月末まで）を、確認なしでまとめて入れます">🌐 まだ入れていない分をまとめて入れる</button>
       <button class="filter-chip" data-f="change" onclick="StaffApp.setFilter('change')">変更申請中</button>
       <button class="btn btn-soft" id="hideRestBtn" onclick="StaffApp.toggleHideRest()">🌸 休日を隠す</button>

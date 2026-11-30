@@ -501,7 +501,7 @@
       ${casts.map(c => `<div class="td-cast" style="border-top:1px dashed #F3B7B9;padding:6px 0 4px">
         <div style="font-weight:900;font-size:14.5px;margin-bottom:2px">${esc(c)}</div>
         ${items.map((x, n) => x.cast !== c ? '' : `<div class="td-row" title="${esc(x.title || '')}" style="display:grid;grid-template-columns:minmax(90px,max-content) minmax(110px,max-content) 1fr auto;gap:4px 10px;align-items:center;font-size:13px;padding:3px 0 3px 8px">
-          <span style="color:#6b7785">${esc(x.period)}</span><b>${esc(x.media)}</b><span style="color:#C62828;font-weight:800">${esc(x.why)}</span><span style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:flex-end">${acts(x, n)}</span></div>`).join('')}
+          <span style="color:#6b7785">${esc(x.period)}</span><b>${esc(x.media)}</b><span style="color:#C62828;font-weight:800">${esc(x.why)}${x.src === 'audit' && x.title ? `<small style="display:block;color:#5b6570;font-weight:700;white-space:pre-line">${esc(x.title)}</small>` : ''}</span><span style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:flex-end">${acts(x, n)}</span></div>`).join('')}
       </div>`).join('')}
     </div>
     <style>@media (max-width:640px){ #hpTodo .td-row{grid-template-columns:auto 1fr !important} #hpTodo .td-row > span:nth-child(3),#hpTodo .td-row > span:nth-child(4){grid-column:1 / -1} }</style>`;

@@ -84,7 +84,7 @@
     });
   }
   // 「まだ入れられない日」（媒体・公式HPの画面にまだその日の欄がない）
-  const WAIT_RE = /まだない日|の外なので/;
+  const WAIT_RE = /まだない日|の外なので|まだ入れられない日/;   // 11/30 駅チカの3日先から
   // ★ 2026/11/25 店長：ロボットが今日「まだ入れられない」と言った日・媒体は、今日のあいだは「本日入力可能」に数えない（翌日また出る）
   //   このパソコンだけに覚える（localStorage）。キー＝キャスト|日付|媒体、中身＝その営業日
   const HpWait = (() => {
@@ -435,10 +435,12 @@
   const DIS_KEY = 'hpTodoDismiss_v1';
   const dismissed = () => { try{ return JSON.parse(localStorage.getItem(DIS_KEY) || '{}') || {}; }catch(e){ return {}; } };
   const dismiss = k => { const m = dismissed(); m[k] = todayBiz(); Object.keys(m).forEach(x => { if(m[x] < addDays(todayBiz(), -3)) delete m[x]; }); try{ localStorage.setItem(DIS_KEY, JSON.stringify(m)); }catch(e){} };
+  // 11/30 店長：紫の「入れる待ち」にいる子・週は、赤い「やること」に出さない（まとめて入れるで直る・同じことを2回出さない）
+  const inQueue = (cast, wk) => { try{ return !!wk && queueRows.some(q => q.cast_name === cast && q.wk === wk); }catch(e){ return false; } };
   function todoItems(){
     const items = [];
     const wkTxt = wk => { const ds = weekDates(wk); return md(ds[0]) + '〜' + md(ds[6]); };
-    alertRows.forEach((r, i) => { const s = shortWhy(r.error_text); items.push({ cast: r.cast || r.cast_name, wk: r.wk, period: r.wk ? wkTxt(r.wk) : '', media: r.store_label || r.store_key, why: s.why, act: s.act, src: 'log', i, title: r.error_text || '' }); });
+    alertRows.forEach((r, i) => { const s = shortWhy(r.error_text); if(inQueue(r.cast || r.cast_name, r.wk)) return; items.push({ cast: r.cast || r.cast_name, wk: r.wk, period: r.wk ? wkTxt(r.wk) : '', media: r.store_label || r.store_key, why: s.why, act: s.act, src: 'log', i, title: r.error_text || '' }); });
     if(audit && audit.run){
       const it = auditItems(audit), dm = dismissed();
       it.casts.forEach(c => c.list.forEach(x => {
@@ -446,6 +448,7 @@
         const wks = [...new Set(x.diffs.map(d => x.wk[d.date]).filter(Boolean))].sort();
         const cell = z => !z ? '？' : z.on ? (z.start || '') + '〜' + (z.end || '') : 'お休み';
         wks.forEach(wk => {
+          if(inQueue(c.cast, wk)) return;
           const ds = x.diffs.filter(d => x.wk[d.date] === wk);
           items.push({ cast: c.cast, wk, period: ds.map(d => md(d.date)).join('・'), media: x.label, why: '朝のチェックで、入っていないシフトを見つけました', act: 'retry', src: 'audit',
             title: ds.map(d => `${md(d.date)} いま ${cell(d.now)} → シフト ${cell(d.want)}`).join('\n') });
@@ -550,6 +553,7 @@
       if(error) return;
       queueRows = data || [];
       paintQueue();
+      paintTodo();   // 入れる待ちが変わったら、赤い枠も出しなおす
     }catch(e){}
   }
   function paintQueue(){

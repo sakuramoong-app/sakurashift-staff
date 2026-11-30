@@ -114,6 +114,8 @@
     days.forEach(d => {
       const target = !d.off || d.rest;   // 出勤日と「お休みに変更」の日がチェックの対象
       if(!target) return;
+      // 11/30：入れたあとにシフトが変わっていたら（入れた時刻とちがう）、✅ はつけない（やりなおしが必要）
+      { const s = w.shifts && w.shifts[d.date], on = !!(s && s.start != null && s.end != null); if(on === !!d.off || (on && (Number(s.start) !== Number(d.start) || Number(s.end) !== Number(d.end)))) return; }
       const ck = w.checks && w.checks[d.date + '_' + media];
       if(ck && ck.checked) return;
       const r = Store.dispatch('SET_CHECK', { cast: o.cast, wk, ds: d.date, media, checked: true, by: o.by + '（自動）', color: o.color || '' });
@@ -596,6 +598,8 @@
     for(let i = 0; i < list.length; i++){
       const r = list[i], c = ctx();
       queueRunning = `${i + 1}／${list.length}人目：${r.cast_name}`; paintQueue();
+      // 11/30：入れる前に、いちばん新しいシフトを読みなおす（ほかの内勤が今日のシフトを変えたのに、古い時刻で入れて ✅ がついていた：おりひめ）
+      try{ if(typeof StaffGas !== 'undefined' && StaffGas.loadAllWeeks) await StaffGas.loadAllWeeks(); }catch(e){}
       let res;
       try{ res = await offer({ cast: r.cast_name, wk: r.wk, auto: true, by: c.by, color: c.color, after: c.after }); }
       catch(e){ res = { ok: false, text: ['⚠️ ' + (e.message || e)] }; }

@@ -281,7 +281,11 @@
     return modal;
   }
 
+  // 📣 記録簿に知らせる（同じ場所のアプリなので BroadcastChannel で届く。記録簿を見ていても気づけるように 2026/11/30 店長）
+  function kbTell(text){ try{ const ch = new BroadcastChannel('kb-shift-notify'); ch.postMessage({ text, at: Date.now() }); ch.close(); }catch(e){} }
+  window.kbTell = kbTell;
   function paintPlan(modal, o, w, days, plan){
+    if(!o.auto) kbTell(`🌐 ${o.cast}の公式HP・媒体の確認ができました → シフトアプリで「この内容で入れる」を押してください`);
     const body = modal.querySelector('.hp-body');
     const cell = v => v ? `${v.on ? '✅' : '⬜'} ${esc(v.start)}〜${esc(v.end)}` : '';
     let nChange = 0;
@@ -610,6 +614,7 @@
       queueRows = queueRows.filter(x => !(x.cast_name === r.cast_name && x.wk === r.wk));
     }
     queueRunning = false;
+    kbTell(`🌐 まとめて入れる が終わりました（${list.length}人）→ シフトアプリで赤い枠を見てください`);
     await refreshQueue(); refreshAlerts();
   }
   setTimeout(refreshQueue, 3500);

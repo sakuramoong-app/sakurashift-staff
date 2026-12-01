@@ -499,7 +499,7 @@
         ${a && a.run && !running ? btn('id="auditAgain"', '🔄 もう一度しらべる') : ''}
       </div>
       ${casts.map(c => `<div class="td-cast" style="border-top:1px dashed #F3B7B9;padding:6px 0 4px">
-        <div style="font-weight:900;font-size:14.5px;margin-bottom:2px">${esc(c)}</div>
+        <div style="font-weight:900;font-size:14.5px;margin-bottom:2px;display:flex;align-items:center;gap:6px">${window.CastPhoto ? CastPhoto.img(c, 26) : ''}${esc(c)}</div>
         ${items.map((x, n) => x.cast !== c ? '' : `<div class="td-row" title="${esc(x.title || '')}" style="display:grid;grid-template-columns:minmax(90px,max-content) minmax(110px,max-content) 1fr auto;gap:4px 10px;align-items:center;font-size:13px;padding:3px 0 3px 8px">
           <span style="color:#6b7785">${esc(x.period)}</span><b>${esc(x.media)}</b><span style="color:#C62828;font-weight:800">${esc(x.why)}${x.src === 'audit' && x.title ? `<small style="display:block;color:#5b6570;font-weight:700;white-space:pre-line">${esc(x.title)}</small>` : ''}</span><span style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:flex-end">${acts(x, n)}</span></div>`).join('')}
       </div>`).join('')}
@@ -578,7 +578,7 @@
       </div>
       <div style="font-size:12px;color:#6B5B8A;margin:4px 0 6px">受理した週がここにたまります。「まとめて入れる」で、1人ずつ確認なしで入れます（1人1〜2分。入れているあいだは、この画面を開いたままにしてください）。</div>
       ${queueRows.map((r, i) => `<span style="display:inline-flex;gap:6px;align-items:center;background:#fff;border:1.5px solid #D9D1FF;border-radius:99px;padding:3px 6px 3px 12px;margin:2px 4px 2px 0;font-size:13px">
-        <b>${esc(r.cast_name)}</b><small style="color:#8a97a3">${esc(wkTxt(r.wk))}</small>
+        ${window.CastPhoto ? CastPhoto.img(r.cast_name, 20) : ''}<b>${esc(r.cast_name)}</b><small style="color:#8a97a3">${esc(wkTxt(r.wk))}</small>
         ${queueRunning ? '' : `<a href="javascript:void 0" data-qone="${i}" title="この子だけ、確認しながら入れる" style="text-decoration:none">🔍</a><a href="javascript:void 0" data-qdel="${i}" title="待ちから外す" style="text-decoration:none;color:#9C8B8F">✕</a>`}</span>`).join('')}
       ${queueLog.length ? `<div style="margin-top:8px;border-top:1px dashed #D9D1FF;padding-top:6px;font-size:12.5px;color:#1f9d6b;font-weight:800">✅ ${queueLog.length}人 入れ終わりました${queueRunning ? '' : '（入らなかったところは、下の「⚠️ やること」に出ます）'} 
         ${queueRunning ? '' : `<a href="javascript:void 0" id="hpQueueClr" style="font-size:12px;color:#8a97a3">結果を消す</a>`}</div>` : ''}</div>`;

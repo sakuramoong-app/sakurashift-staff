@@ -387,7 +387,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/portal/session_guard.js"></script><!-- 退勤時刻で自動ログアウト -->
 <script src="shift_db.js"></script>
-<script src="hp_sync.js?v=21"></script>
+<script src="hp_sync.js?v=22"></script><script src="cast_photos.js?v=1"></script>
 </head>
 <body>
 <div class="loading-overlay" id="loadingOverlay">
@@ -2563,7 +2563,7 @@ const StaffApp = (function(){
       <div class="cast-head" onclick="StaffApp.toggleCast('${esc(c.name)}')">
         <div class="cast-head-left">
           <span class="cast-arrow">▶</span>
-          <span class="cast-name">${esc(c.name)}</span>
+          ${window.CastPhoto ? CastPhoto.img(c.name) : ''}<span class="cast-name">${esc(c.name)}</span>
         </div>
         <div class="cast-badges">
           <span class="wk-badge">今週</span>

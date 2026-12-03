@@ -446,6 +446,22 @@
   const dismiss = k => { const m = dismissed(); m[k] = todayBiz(); Object.keys(m).forEach(x => { if(m[x] < addDays(todayBiz(), -3)) delete m[x]; }); try{ localStorage.setItem(DIS_KEY, JSON.stringify(m)); }catch(e){} };
   // 11/30 店長：紫の「入れる待ち」にいる子・週は、赤い「やること」に出さない（まとめて入れるで直る・同じことを2回出さない）
   const inQueue = (cast, wk) => { try{ return !!wk && queueRows.some(q => q.cast_name === cast && q.wk === wk); }catch(e){ return false; } };
+  // 👻 ダミーの固定シフト（エイティーン・極門の媒体）で「シフトが入りませんでした：日付」→ 朝のチェックの中身（spec）から、その日だけ入れなおす（12/3 店長）
+  function dmFixOf(e){
+    const j = e && e.job; if(!j || j.kind === 'hp' || !/ダミーの固定シフト/.test(j.label || '')) return null;
+    const m = String(e.error || '').match(/入りませんでした[：:]\s*([\d\-、,\s]+)/); if(!m) return null;
+    const dates = m[1].split(/[、,\s]+/).filter(x => /^\d{4}-\d\d-\d\d$/.test(x)).filter(d => d >= todayBiz());
+    const c = ((j.spec && j.spec.casts) || []).find(x => x.cast === e.cast); if(!c || !dates.length) return null;
+    const name = (c.names && c.names[0]) || c.name; if(!name) return null;
+    const days = (c.days || []).filter(d => dates.includes(d.date)); if(!days.length) return null;
+    return { kind: j.kind, store: j.store, name, cast: e.cast, days, dates };
+  }
+  async function dmFixRun(x){
+    const f = x.dmfix, sel = document.getElementById('staffSelect');
+    const r = await callFn({ action: 'media_apply', media: f.kind, store: f.store, by: (sel && sel.value) || '', casts: [{ cast: f.cast, name: f.name, names: [f.name], label: f.cast, days: f.days }] });
+    if(r && r.ok){ dismiss(x.key); return true; }
+    return String((r && (r.error || (r.results && r.results[0] && (r.results[0].failedDates || []).join('、')))) || 'うまく入りませんでした');
+  }
   function todoItems(){
     const items = [];
     const wkTxt = wk => { const ds = weekDates(wk); return md(ds[0]) + '〜' + md(ds[6]); };
@@ -466,6 +482,8 @@
       it.errs.forEach(e => {
         const s = shortWhy(e.error), key = todayBiz() + '|' + (e.cast || '') + '|' + e.label;
         if(dm[key]) return;
+        const dmfix = dmFixOf(e);   // 👻 ダミーの固定シフトで入らなかった日 → ボタンで入れなおせる（12/3 店長）
+        if(dmfix){ items.push({ cast: e.cast, wk: '', period: dmfix.dates.map(md).join('・'), media: e.label, why: dmfix.dates.map(md).join('・') + ' のシフトが入りませんでした', act: 'retry', src: 'auerr', key, dmfix, title: e.error || '' }); return; }
         items.push({ cast: e.cast || '（お店ぜんぶ）', wk: '', period: '朝のチェック', media: e.label, why: s.why, act: s.act === 'report' ? 'report' : 'ok', src: 'auerr', key, title: e.error || '' });
       });
     }
@@ -489,6 +507,7 @@
     const can = typeof StaffApp !== 'undefined' && StaffApp.offerHpOne;
     const btn = (attr, txt, main) => `<button type="button" ${attr} style="border:${main ? 'none' : '1.5px solid #ddd'};border-radius:10px;padding:5px 11px;background:${main ? '#E5638C' : '#fff'};color:${main ? '#fff' : '#333'};font-weight:900;cursor:pointer;font-family:inherit;font-size:12.5px;white-space:nowrap">${txt}</button>`;
     const acts = (x, n) => {
+      if(x.act === 'retry' && x.dmfix) return btn(`data-tddm="${n}"`, '🌐 もう一度入れる', true) + btn(`data-tddone="${n}"`, '✅ 手で入れた');
       if(x.act === 'retry') return (x.wk && can ? btn(`data-tdretry="${n}"`, '🌐 もう一度入れる', true) : '') + (x.src === 'log' ? btn(`data-tdmanual="${n}"`, '✅ 手で入れた') : '');
       if(x.act === 'report') return '<small style="color:#C62828;font-weight:800">スクショを撮って店長に報告してください</small>' + btn(`data-tddone="${n}"`, '✅ 報告した');
       return btn(`data-tddone="${n}"`, '✅ わかった');
@@ -496,7 +515,7 @@
     box.innerHTML = `<div style="background:${items.length ? '#FFF1F1' : '#EEF9F3'};border:2.5px solid ${items.length ? '#E5484D' : '#5BBF8E'};border-radius:16px;padding:10px 14px;margin-bottom:12px">
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
         <div style="font-size:15px;font-weight:900;color:${items.length ? '#C62828' : '#1f7a52'};flex:1;min-width:200px">${items.length ? `⚠️ 公式HP・媒体でやること（${casts.length}人）` : '✅ 公式HP・媒体は全部シフトどおりです'}</div>
-        ${can && items.some(x => x.act === 'retry' && x.wk) ? btn('id="tdAll"', '🌐 全部まとめて入れる', true) : ''}
+        ${(can && items.some(x => x.act === 'retry' && x.wk)) || items.some(x => x.dmfix) ? btn('id="tdAll"', '🌐 全部まとめて入れる', true) : ''}
         ${auLine ? `<small style="color:#7a8794;font-weight:800">${auLine}</small>` : ''}
         ${a && a.run && !running ? btn('id="auditAgain"', '🔄 もう一度しらべる') : ''}
       </div>
@@ -507,6 +526,12 @@
       </div>`).join('')}
     </div>
     <style>@media (max-width:640px){ #hpTodo .td-row{grid-template-columns:auto 1fr !important} #hpTodo .td-row > span:nth-child(3),#hpTodo .td-row > span:nth-child(4){grid-column:1 / -1} }</style>`;
+    box.querySelectorAll('[data-tddm]').forEach(b => b.onclick = async () => {
+      const x = items[+b.dataset.tddm]; b.disabled = true; b.textContent = '⏳ 入れています…';
+      const r = await dmFixRun(x);
+      if(r !== true) alert('入りませんでした：' + r + '\n（明日の朝のチェックで、もう一度入れます）');
+      paintTodo(); setTimeout(refreshAudit, 1500);
+    });
     box.querySelectorAll('[data-tdretry]').forEach(b => b.onclick = () => { const x = items[+b.dataset.tdretry]; Promise.resolve(StaffApp.offerHpOne(x.cast, x.wk)).then(() => setTimeout(() => { refreshAlerts(); refreshAudit(); }, 1500)); });
     box.querySelectorAll('[data-tdmanual]').forEach(b => b.onclick = async () => {
       const x = items[+b.dataset.tdmanual], r = alertRows[x.i];
@@ -634,7 +659,7 @@
       const { data: run, error } = await db.from('shift_audit_runs').select('*').eq('run_date', day).maybeSingle();
       if(error){ audit = null; paintAudit(); return; }   // SQL 981 がまだ
       if(!run){ audit = { run: null, jobs: [] }; paintAudit(); return; }
-      const { data: jobs } = await db.from('shift_audit_jobs').select('id,kind,store,label,state,finished_at,result,error').eq('run_date', day).order('id');
+      const { data: jobs } = await db.from('shift_audit_jobs').select('id,kind,store,label,state,finished_at,result,error,spec').eq('run_date', day).order('id');
       const { data: logs } = await db.from('hp_sync_log').select('at,store_key,casts,ok').gte('at', run.created_at).eq('ok', true).limit(1000);
       audit = { run, jobs: jobs || [], logs: logs || [] };
       paintAudit();
@@ -646,7 +671,7 @@
     (a.jobs || []).forEach(j => {
       const r = j.result || {}, key = j.kind === 'hp' ? j.store : j.kind + ':' + j.store;
       if(j.state === 'error' && !(r.errors || []).length) errs.push({ cast: '', label: j.label, error: j.error || '読めませんでした' });
-      (r.errors || []).forEach(e => errs.push({ cast: e.cast, label: j.label, error: e.error }));
+      (r.errors || []).forEach(e => errs.push({ cast: e.cast, label: j.label, error: e.error, job: j }));
       (r.issues || []).forEach(is => {
         const fixed = (a.logs || []).some(l => l.store_key === key && String(l.at) > String(j.finished_at || '') && (l.casts || []).some(c => c && c.cast === is.cast));
         if(!byCast.has(is.cast)) byCast.set(is.cast, []);
@@ -667,12 +692,20 @@
   async function fixAll(fromLink){
     await refreshAlerts(); await refreshAudit();
     const seen = new Set(), list = [];
-    todoItems().filter(x => x.act === 'retry' && x.wk).forEach(x => { const k = x.cast + '|' + x.wk; if(!seen.has(k)){ seen.add(k); list.push({ cast: x.cast, wk: x.wk }); } });
-    if(!list.length){ if(fromLink) alert('入れるものはありませんでした ✨（公式HP・媒体はシフトどおりです）'); return; }
-    const names = [...new Set(list.map(x => x.cast))];
+    const all = todoItems();
+    all.filter(x => x.act === 'retry' && x.wk).forEach(x => { const k = x.cast + '|' + x.wk; if(!seen.has(k)){ seen.add(k); list.push({ cast: x.cast, wk: x.wk }); } });
+    const dms = all.filter(x => x.dmfix);   // 👻 ダミーの固定シフトで入らなかった日もいっしょに（12/3 店長）
+    if(!list.length && !dms.length){ if(fromLink) alert('入れるものはありませんでした ✨（公式HP・媒体はシフトどおりです）'); return; }
+    const names = [...new Set(list.map(x => x.cast).concat(dms.map(x => x.cast)))];
     if(!confirm(`公式HP・媒体に入っていない ${names.length}人（${names.join('・')}）を、まとめて入れます。\n終わるまで、この画面を開いたままにしてください（1人1〜2分）。`)) return;
-    if(!(await enqueue(list))){ alert('入れる待ちにためられませんでした：' + (enqueue.lastError || '')); return; }
-    await runQueue(true);
+    if(list.length){
+      if(!(await enqueue(list))){ alert('入れる待ちにためられませんでした：' + (enqueue.lastError || '')); return; }
+      await runQueue(true);
+    }
+    const ng = [];
+    for(const x of dms){ const r = await dmFixRun(x); if(r !== true) ng.push(`${x.cast} ${x.media}：${r}`); }
+    paintTodo();
+    if(ng.length) alert('入らなかったところがあります（明日の朝のチェックでもう一度入れます）：\n' + ng.join('\n'));
     await refreshAlerts(); setTimeout(refreshAudit, 1500);
   }
   // 記録簿から #hpfix で開いたとき：画面の準備ができたら始める

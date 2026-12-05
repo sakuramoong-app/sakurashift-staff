@@ -1438,7 +1438,7 @@ const SettingsApp = (function(){
     const box = document.getElementById(which === 'all' ? 'noticeImgs' : 'castNoticeImgs'); if(!box) return;
     const l = ntcImgs[which];
     box.innerHTML = l.map((u, i) => `<div class="th"><img src="${esc(u)}" alt=""><button type="button" title="この画像を外す" onclick="SettingsApp.ntcRemove('${which}',${i})">✖</button></div>`).join('')
-      + (l.length < NTC_MAX ? `<button type="button" class="add" onclick="SettingsApp.ntcPick('${which}')">📷 画像を足す（あと${NTC_MAX - l.length}枚）</button>` : `<span style="font-size:12px;color:var(--text2)">画像は${NTC_MAX}枚まで</span>`);
+      + (l.length < NTC_MAX ? `<button type="button" class="add" onclick="SettingsApp.ntcPick('${which}')">📷 画像を足す（あと${NTC_MAX - l.length}枚・コピペもOK）</button>` : `<span style="font-size:12px;color:var(--text2)">画像は${NTC_MAX}枚まで</span>`);
   }
   // 大きい写真は 1280px・JPEG にしてから入れる（スマホで見る用。無料プランの容量のため）
   function ntcShrink(file){
@@ -1451,10 +1451,22 @@ const SettingsApp = (function(){
       img.src = url;
     });
   }
-  function ntcPick(which){
-    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.multiple = true;
-    inp.onchange = async () => {
-      const files = [...inp.files].slice(0, NTC_MAX - ntcImgs[which].length); if(!files.length) return;
+  // 📋 12/5 店長：画像はコピペ（Ctrl＋V）でも入れられる（お知らせの文の欄・画像の欄に貼る）
+  function ntcPasteSetup(){
+    [['noticeInput', 'all'], ['castNoticeMsg', 'one'], ['noticeImgs', 'all'], ['castNoticeImgs', 'one']].forEach(([id, which]) => {
+      const el = document.getElementById(id); if(!el || el.dataset.ntcPaste) return; el.dataset.ntcPaste = '1'; if(el.tagName === 'DIV'){ el.tabIndex = 0; el.title = 'ここを押してから Ctrl＋V で画像を貼れます'; }
+      el.addEventListener('paste', ev => {
+        const files = [...((ev.clipboardData && ev.clipboardData.items) || [])].filter(it => it.kind === 'file' && /^image\//.test(it.type)).map(it => it.getAsFile()).filter(Boolean);
+        if(!files.length) return;   // 文だけのときは、ふつうに貼る
+        ev.preventDefault();
+        if(ntcImgs[which].length >= NTC_MAX){ toast('画像は' + NTC_MAX + '枚までです'); return; }
+        ntcUpload(which, files);
+      });
+    });
+  }
+  async function ntcUpload(which, list){
+    {
+      const files = [...list].slice(0, NTC_MAX - ntcImgs[which].length); if(!files.length) return;
       const cl = window.ShiftDB && ShiftDB.client; if(!cl){ toast('画像を入れられません（ログインを確かめてください）'); return; }
       toast('画像を入れています…');
       for(const f of files){
@@ -1467,7 +1479,11 @@ const SettingsApp = (function(){
       }
       ntcPaint(which);
       if(which === 'all') saveNotice(document.getElementById('noticeInput').value);
-    };
+    }
+  }
+  function ntcPick(which){
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.multiple = true;
+    inp.onchange = () => ntcUpload(which, inp.files);
     inp.click();
   }
   function ntcRemove(which, i){
@@ -1484,7 +1500,7 @@ const SettingsApp = (function(){
     const el=document.getElementById('noticeInput');
     const sp = ntcSplit(Store.getSettings().notice || '');
     if(el){ el.value = sp.text; }
-    ntcImgs.all = sp.imgs; ntcPaint('all'); ntcPaint('one');
+    ntcImgs.all = sp.imgs; ntcPaint('all'); ntcPaint('one'); ntcPasteSetup();
   }
 
   async function sendCastNotice(castName, message){

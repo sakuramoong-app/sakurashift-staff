@@ -103,6 +103,13 @@
   .min-people-input{width:60px;padding:7px 10px;border-radius:9px;border:1.5px solid var(--line);font-family:inherit;font-size:14px;text-align:center;font-weight:700;}
   .min-people-unit{font-size:12px;color:var(--text2);font-weight:700;}
   .min-people-desc{font-size:12px;color:var(--text);background:#F0FBF4;border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:12px;line-height:1.7;}
+  /* 12/5 店長：お知らせの画像（3枚まで） */
+  .ntc-edit{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+  .ntc-edit .th{position:relative;width:72px;height:72px;border-radius:10px;overflow:hidden;border:2px solid var(--line)}
+  .ntc-edit .th img{width:100%;height:100%;object-fit:cover}
+  .ntc-edit .th button{position:absolute;top:2px;right:2px;border:none;border-radius:50%;width:22px;height:22px;background:rgba(0,0,0,.6);color:#fff;font-size:12px;cursor:pointer}
+  .ntc-edit .add{border:2px dashed var(--mint);background:#F2FAF6;color:var(--mint-deep);border-radius:12px;padding:10px 12px;font-weight:800;font-size:12.5px;cursor:pointer;font-family:inherit}
+  .ntc-sent-imgs{display:flex;gap:6px;margin-top:6px}.ntc-sent-imgs img{width:56px;height:56px;object-fit:cover;border-radius:8px;border:1.5px solid var(--line)}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/portal/session_guard.js"></script><!-- 退勤時刻で自動ログアウト -->
@@ -159,12 +166,14 @@
     <div class="card-body">
     <div style="margin-bottom:16px">
       <label class="notice-label">🌷 全体お知らせ（全員の画面に表示）</label>
-      <textarea class="notice-area" id="noticeInput" placeholder="例：今月もおつかれさまです。ご不明な点は店長まで♪" onchange="SettingsApp.saveNotice(this.value)"></textarea>
+      <textarea class="notice-area" id="noticeInput" placeholder="例：今月もおつかれさまです。ご不明な点は店長まで♪（改行できます）" onchange="SettingsApp.saveNotice(this.value)"></textarea>
+      <div id="noticeImgs" class="ntc-edit"></div>
     </div>
     <div style="border-top:1.5px dashed var(--line);padding-top:14px">
       <label class="notice-label">💌 個別お知らせ（選んだキャストの通知に届く）</label>
       <select class="form-input" id="castNoticeSelect" style="width:100%;margin-bottom:8px"></select>
-      <textarea class="notice-area" id="castNoticeMsg" placeholder="そのキャストへのメッセージ"></textarea>
+      <textarea class="notice-area" id="castNoticeMsg" placeholder="そのキャストへのメッセージ（改行できます）"></textarea>
+      <div id="castNoticeImgs" class="ntc-edit"></div>
       <button class="add-btn" style="margin-top:8px" onclick="onSendCastNotice()">💌 通知を送る</button>
     </div>
     <div style="border-top:1.5px dashed var(--line);padding-top:14px;margin-top:14px">
@@ -1414,21 +1423,76 @@ const SettingsApp = (function(){
   }
 
   /* ============ お知らせ設定 ============ */
+  /* 📷 12/5 店長：全体・個別のお知らせに画像を3枚まで。画像は Supabase Storage（shift-notice-photos・SQL 1014）に入れて、
+     文の最後に「[画像] https://…」の行で入れる（キャストのアプリがその行を画像にして出す） */
+  const NTC_MAX = 3, NTC_BUCKET = 'shift-notice-photos';
+  const NTC_IMG_RX = /^\s*\[画像\]\s*(https:\/\/\S+)\s*$/;
+  const ntcImgs = { all: [], one: [] };
+  function ntcSplit(s){
+    const txt = [], imgs = [];
+    String(s == null ? '' : s).split('\n').forEach(l => { const m = l.match(NTC_IMG_RX); if(m) imgs.push(m[1]); else txt.push(l); });
+    return { text: txt.join('\n').replace(/\n+$/, ''), imgs: imgs.slice(0, NTC_MAX) };
+  }
+  const ntcJoin = (text, imgs) => [String(text || '').trim()].concat((imgs || []).map(u => '[画像] ' + u)).filter(Boolean).join('\n');
+  function ntcPaint(which){
+    const box = document.getElementById(which === 'all' ? 'noticeImgs' : 'castNoticeImgs'); if(!box) return;
+    const l = ntcImgs[which];
+    box.innerHTML = l.map((u, i) => `<div class="th"><img src="${esc(u)}" alt=""><button type="button" title="この画像を外す" onclick="SettingsApp.ntcRemove('${which}',${i})">✖</button></div>`).join('')
+      + (l.length < NTC_MAX ? `<button type="button" class="add" onclick="SettingsApp.ntcPick('${which}')">📷 画像を足す（あと${NTC_MAX - l.length}枚）</button>` : `<span style="font-size:12px;color:var(--text2)">画像は${NTC_MAX}枚まで</span>`);
+  }
+  // 大きい写真は 1280px・JPEG にしてから入れる（スマホで見る用。無料プランの容量のため）
+  function ntcShrink(file){
+    return new Promise((res, rej) => {
+      const img = new Image(), url = URL.createObjectURL(file);
+      img.onload = () => { const k = Math.min(1, 1280 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url); c.toBlob(b => b ? res(b) : rej(new Error('画像にできませんでした')), 'image/jpeg', 0.86); };
+      img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('この画像は読めませんでした')); };
+      img.src = url;
+    });
+  }
+  function ntcPick(which){
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.multiple = true;
+    inp.onchange = async () => {
+      const files = [...inp.files].slice(0, NTC_MAX - ntcImgs[which].length); if(!files.length) return;
+      const cl = window.ShiftDB && ShiftDB.client; if(!cl){ toast('画像を入れられません（ログインを確かめてください）'); return; }
+      toast('画像を入れています…');
+      for(const f of files){
+        try{
+          const b = await ntcShrink(f), path = (which === 'all' ? 'all/' : 'cast/') + Date.now() + '_' + Math.random().toString(36).slice(2, 8) + '.jpg';
+          const up = await cl.storage.from(NTC_BUCKET).upload(path, b, { contentType: 'image/jpeg', upsert: false });
+          if(up.error) throw up.error;
+          ntcImgs[which].push(cl.storage.from(NTC_BUCKET).getPublicUrl(path).data.publicUrl);
+        }catch(e){ toast('画像を入れられませんでした：' + ((e && e.message) || e) + (/bucket|not found/i.test(String(e && e.message)) ? '（SQL 1014 がまだかも）' : '')); break; }
+      }
+      ntcPaint(which);
+      if(which === 'all') saveNotice(document.getElementById('noticeInput').value);
+    };
+    inp.click();
+  }
+  function ntcRemove(which, i){
+    ntcImgs[which].splice(i, 1); ntcPaint(which);
+    if(which === 'all') saveNotice(document.getElementById('noticeInput').value);
+  }
   async function saveNotice(text){
-    const r = Store.dispatch('SET_NOTICE',{notice:(text||'').trim(), role});
+    const r = Store.dispatch('SET_NOTICE',{notice:ntcJoin(text, ntcImgs.all), role});
     if(r.error){ toast(errorMessage(r.error)); return; }
     markUnsaved();
     toast('お知らせを編集しました（保存ボタンで確定）📢');
   }
   function renderNotice(){
     const el=document.getElementById('noticeInput');
-    if(el){ el.value = Store.getSettings().notice || ''; }
+    const sp = ntcSplit(Store.getSettings().notice || '');
+    if(el){ el.value = sp.text; }
+    ntcImgs.all = sp.imgs; ntcPaint('all'); ntcPaint('one');
   }
 
   async function sendCastNotice(castName, message){
     castName=(castName||'').trim(); message=(message||'').trim();
     if(!castName){ toast('キャストを選んでください'); return; }
-    if(!message){ toast('メッセージを入力してください'); return; }
+    if(!message && !ntcImgs.one.length){ toast('メッセージを入力してください'); return; }
+    const sp1 = { text: message, imgs: ntcImgs.one.slice() };
+    message = ntcJoin(message || '📷 画像のお知らせ', ntcImgs.one);
     setState('saving');
     try{
       await MasterGas._post({action:'addNotification', role:'cast', castName, type:'notice', message});
@@ -1441,13 +1505,13 @@ const SettingsApp = (function(){
           +'<span style="font-size:16px;font-weight:800;color:#fff;margin-left:10px">サクラシフト お知らせ</span>'
           +'</div>'
           +'<p style="font-size:15px;color:#4A5560;margin:0 0 12px">'+esc(castName)+'さんへ</p>'
-          +'<div style="background:#FFF5F9;border-radius:12px;padding:16px;font-size:14px;color:#4A5560;line-height:1.7;white-space:pre-wrap">'+esc(message)+'</div>'
+          +'<div style="background:#FFF5F9;border-radius:12px;padding:16px;font-size:14px;color:#4A5560;line-height:1.7;white-space:pre-wrap">'+esc(sp1.text)+'</div>'+sp1.imgs.map(u=>'<img src="'+esc(u)+'" style="display:block;max-width:100%;border-radius:10px;margin-top:10px">').join('')
           +'<p style="font-size:12px;color:#9AA5B0;margin:16px 0 0">※このメールはサクラシフトから自動送信されています</p>'
           +'</div>'
       }).catch(()=>{});
       setState('saved');
       toast(castName+'さんに通知を送りました💌');
-      const mi=document.getElementById('castNoticeMsg'); if(mi)mi.value='';
+      const mi=document.getElementById('castNoticeMsg'); if(mi)mi.value=''; ntcImgs.one=[]; ntcPaint('one');
       loadSentNotices(); // 送信後に一覧を更新
     }catch(e){
       setState('error'); toast('送信に失敗しました');
@@ -1477,7 +1541,7 @@ const SettingsApp = (function(){
             <div style="font-size:12px;font-weight:800;color:var(--pink-deep)">${esc(n.castName)} <span style="color:var(--text2);font-weight:600">${dstr}</span> ${n.read?'<span style="color:var(--mint-deep);font-size:10px">既読</span>':'<span style="color:#E9967A;font-size:10px">未読</span>'}</div>
             <button style="flex-shrink:0;background:#FFEBEE;color:#C62828;border:1.5px solid #FFCDD2;border-radius:8px;padding:5px 10px;font-size:11px;font-weight:800;cursor:pointer" data-del="${esc(n.id)}">🗑 削除</button>
           </div>
-          <div style="font-size:13px;color:var(--text);margin-top:5px;white-space:pre-wrap;line-height:1.5">${esc(n.message)}</div>`;
+          <div style="font-size:13px;color:var(--text);margin-top:5px;white-space:pre-wrap;line-height:1.5">${esc(ntcSplit(n.message).text)}</div>${ntcSplit(n.message).imgs.length ? `<div class="ntc-sent-imgs">${ntcSplit(n.message).imgs.map(u => `<img src="${esc(u)}" alt="">`).join("")}</div>` : ""}`;
         item.querySelector('[data-del]').addEventListener('click',()=>deleteNotice(n.id, n.castName));
         box.appendChild(item);
       });
@@ -1692,7 +1756,7 @@ const SettingsApp = (function(){
   return { init, addCast, removeCast, updateCastPw, confirmRemoveCast, renderCastList,
            toggleCastExpand, toggleStore, setAlias,
            addStaff, removeStaff, updateStaffColor, confirmRemoveStaff, renderStaffList,
-           saveNotice, sendCastNotice, loadSentNotices, deleteNotice, saveAll,
+           saveNotice, sendCastNotice, loadSentNotices, ntcPick, ntcRemove, deleteNotice, saveAll,
            bulkRegenPw,
            setBizWeekly, addClosedDay, removeClosedDay, addSpecialDay, removeSpecialDay,
            setMinPeople, setStaffEmail, setStaffPw,

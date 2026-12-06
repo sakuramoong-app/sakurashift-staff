@@ -117,6 +117,9 @@
   .ntc-mode{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;margin-top:8px;font-size:12px;color:var(--text)}
   .ntc-mode span{font-weight:800}
   .ntc-mode label{display:flex;align-items:center;gap:4px;cursor:pointer}
+  .ntc-lv{margin:0 0 8px} .ntc-lv label.must{color:#D32F2F;font-weight:800} .ntc-lv label.easy{color:#2E8B6A;font-weight:800}
+  .ntc-card.must{border-color:#F28B8B;background:#FFF6F6} .ntc-card.must .ntc-title{color:#D32F2F}
+  .ntc-card.easy .ntc-title{color:#2E8B6A}
   .ntc-edit .th{position:relative;width:72px;height:72px;border-radius:10px;overflow:hidden;border:2px solid var(--line)}
   .ntc-edit .th img{width:100%;height:100%;object-fit:cover}
   .ntc-edit .th button{position:absolute;top:2px;right:2px;border:none;border-radius:50%;width:22px;height:22px;background:rgba(0,0,0,.6);color:#fff;font-size:12px;cursor:pointer}
@@ -185,6 +188,7 @@
     <div style="border-top:1.5px dashed var(--line);padding-top:14px">
       <label class="notice-label">💌 個別お知らせ（選んだキャストの通知に届く）</label>
       <select class="form-input" id="castNoticeSelect" style="width:100%;margin-bottom:8px"></select>
+      <div id="castNoticeLv"></div>
       <input class="form-input" id="castNoticeTitle" maxlength="60" placeholder="タイトル（なくてもOK。あると、押すと開く見出しになります）" style="width:100%;margin-bottom:8px">
       <textarea class="notice-area" id="castNoticeMsg" placeholder="そのキャストへのメッセージ（改行できます。URL は押せるリンクになります）"></textarea>
       <div id="castNoticeImgs" class="ntc-edit"></div>
@@ -1445,29 +1449,35 @@ const SettingsApp = (function(){
        ・画像の出し方：「[画像] URL」＝開いた中／「[画像・常時] URL」＝いつも見える（画像そのものがお知らせのとき）
      個別お知らせも、タイトル（1行目）・画像の出し方を選べる */
   const NTC_MAX = 3, NTC_BUCKET = 'shift-notice-photos';
-  const NTC_IMG_RX = /^\s*\[画像(・常時)?\]\s*(https:\/\/\S+)\s*$/, NTC_HEAD_RX = /^\s*\[お知らせ\]\s?(.*)$/;
+  // 12/7 店長：重要度（must＝❗必読：赤／easy＝🍵お手すきで：みどり）。全体は「[お知らせ・必読] タイトル」、個別は「[必読]」の行
+  const NTC_IMG_RX = /^\s*\[画像(・常時)?\]\s*(https:\/\/\S+)\s*$/, NTC_HEAD_RX = /^\s*\[お知らせ(・必読)?\]\s?(.*)$/, NTC_MUST_RX = /^\s*\[必読\]\s*$/;
+  const NTC_LV = { must: { e: '❗', l: '必読' }, easy: { e: '🍵', l: 'お手すきで' } };
   const ntcImgs = { one: [] };   // 個別お知らせの画像（全体は ntcItems[i].imgs）
   let ntcOneTop = false;         // 個別お知らせ：画像をいつも見せる
-  let ntcItems = [];             // 全体お知らせ [{ title, text, imgs, top }]
-  // 1件分の文 → { text, imgs, top }
+  let ntcOneLv = 'easy';         // 個別お知らせ：重要度
+  let ntcItems = [];             // 全体お知らせ [{ title, text, imgs, top, lv }]
+  // 1件分の文 → { text, imgs, top, must }
   function ntcSplit(s){
-    const txt = [], imgs = []; let top = false;
-    String(s == null ? '' : s).split('\n').forEach(l => { const m = l.match(NTC_IMG_RX); if(m){ imgs.push(m[2]); if(m[1]) top = true; } else txt.push(l); });
-    return { text: txt.join('\n').replace(/^\n+|\n+$/g, ''), imgs: imgs.slice(0, NTC_MAX), top };
+    const txt = [], imgs = []; let top = false, must = false;
+    String(s == null ? '' : s).split('\n').forEach(l => { const m = l.match(NTC_IMG_RX); if(m){ imgs.push(m[2]); if(m[1]) top = true; } else if(NTC_MUST_RX.test(l)) must = true; else txt.push(l); });
+    return { text: txt.join('\n').replace(/^\n+|\n+$/g, ''), imgs: imgs.slice(0, NTC_MAX), top, must };
   }
   const ntcImgLines = (imgs, top) => (imgs || []).map(u => (top ? '[画像・常時] ' : '[画像] ') + u);
-  const ntcJoin = (text, imgs, top) => [String(text || '').trim()].concat(ntcImgLines(imgs, top)).filter(Boolean).join('\n');
+  const ntcJoin = (text, imgs, top, must) => [String(text || '').trim()].concat(must ? ['[必読]'] : []).concat(ntcImgLines(imgs, top)).filter(Boolean).join('\n');
+  const ntcLvHtml = (name, lv, on) => `<div class="ntc-mode ntc-lv"><span>重要度：</span>
+      <label class="must"><input type="radio" name="${name}" ${lv === 'must' ? 'checked' : ''} onchange="${on}('must')"> ❗ 必読</label>
+      <label class="easy"><input type="radio" name="${name}" ${lv === 'must' ? '' : 'checked'} onchange="${on}('easy')"> 🍵 お手すきでお読みください</label></div>`;
   // 全体お知らせの文 ⇄ 何件かのお知らせ（前の1件だけの形は、1行目をタイトルに）
   function ntcParseList(s){
     s = String(s == null ? '' : s); if(!s.trim()) return [];
     const blocks = []; let cur = null;
-    s.split('\n').forEach(l => { const h = l.match(NTC_HEAD_RX); if(h){ cur = { title: h[1].trim(), lines: [] }; blocks.push(cur); } else { if(!cur){ cur = { title: null, lines: [] }; blocks.push(cur); } cur.lines.push(l); } });
-    return blocks.map(b => { const sp = ntcSplit(b.lines.join('\n'));
-      if(b.title === null){ const t = sp.text.split('\n'); return { title: (t[0] || '').trim(), text: t.slice(1).join('\n').trim(), imgs: sp.imgs, top: sp.top }; }
-      return { title: b.title, text: sp.text, imgs: sp.imgs, top: sp.top }; }).filter(it => it.title || it.text || it.imgs.length);
+    s.split('\n').forEach(l => { const h = l.match(NTC_HEAD_RX); if(h){ cur = { title: h[2].trim(), must: !!h[1], lines: [] }; blocks.push(cur); } else { if(!cur){ cur = { title: null, lines: [] }; blocks.push(cur); } cur.lines.push(l); } });
+    return blocks.map(b => { const sp = ntcSplit(b.lines.join('\n')), lv = b.must || sp.must ? 'must' : 'easy';
+      if(b.title === null){ const t = sp.text.split('\n'); return { title: (t[0] || '').trim(), text: t.slice(1).join('\n').trim(), imgs: sp.imgs, top: sp.top, lv }; }
+      return { title: b.title, text: sp.text, imgs: sp.imgs, top: sp.top, lv }; }).filter(it => it.title || it.text || it.imgs.length);
   }
   const ntcSerialize = items => items.filter(it => (it.title || '').trim() || (it.text || '').trim() || (it.imgs || []).length)
-    .map(it => ['[お知らせ] ' + ((it.title || '').trim() || 'お知らせ'), String(it.text || '').trim()].concat(ntcImgLines(it.imgs, it.top)).filter(Boolean).join('\n')).join('\n\n');
+    .map(it => [(it.lv === 'must' ? '[お知らせ・必読] ' : '[お知らせ] ') + ((it.title || '').trim() || 'お知らせ'), String(it.text || '').trim()].concat(ntcImgLines(it.imgs, it.top)).filter(Boolean).join('\n')).join('\n\n');
   // 画像の小さい見本（which：'one' ＝個別／数字 ＝全体の何件目）
   function ntcImgsOf(which){ return which === 'one' ? ntcImgs.one : ((ntcItems[which] || {}).imgs || []); }
   function ntcThumbs(which){
@@ -1489,9 +1499,10 @@ const SettingsApp = (function(){
   // 📢 全体お知らせの入力（1件ずつのカード）
   function ntcRenderList(){
     const box = document.getElementById('ntcList'); if(!box) return;
-    box.innerHTML = ntcItems.length ? ntcItems.map((it, i) => `<div class="ntc-card" data-i="${i}">
-        <div class="ntc-card-h"><b>${i < 3 ? '📢' : '📋'} ${i + 1}件目</b><span class="ntc-card-s">${i < 3 ? 'キャストの画面に出ます' : '「一覧」の中に出ます'}</span>
+    box.innerHTML = ntcItems.length ? ntcItems.map((it, i) => `<div class="ntc-card ${it.lv === 'must' ? 'must' : 'easy'}" data-i="${i}">
+        <div class="ntc-card-h"><b>${(NTC_LV[it.lv] || NTC_LV.easy).e} ${i + 1}件目</b><span class="ntc-card-s">${i < 3 ? 'キャストの画面に出ます' : '「一覧」の中に出ます'}</span>
           <span class="ntc-card-b"><button type="button" title="上へ" ${i ? '' : 'disabled'} onclick="SettingsApp.ntcMove(${i},-1)">▲</button><button type="button" title="下へ" ${i < ntcItems.length - 1 ? '' : 'disabled'} onclick="SettingsApp.ntcMove(${i},1)">▼</button><button type="button" class="del" onclick="SettingsApp.ntcDel(${i})">🗑 消す</button></span></div>
+        ${ntcLvHtml('ntcLv' + i, it.lv, 'SettingsApp.ntcSetLv.bind(null,' + i + ')')}
         <input class="form-input ntc-title" id="ntcT${i}" maxlength="60" placeholder="タイトル（例：12月の出勤ボーナスのお知らせ）" value="${esc(it.title || '')}" onchange="SettingsApp.ntcEdit(${i},'title',this.value)">
         <textarea class="notice-area" id="ntcB${i}" placeholder="中の文（改行できます。URL を書くと、キャストの画面で押せるリンクになります）" onchange="SettingsApp.ntcEdit(${i},'text',this.value)">${esc(it.text || '')}</textarea>
         <div class="ntc-edit" id="ntcI${i}" tabindex="0" title="ここを押してから Ctrl＋V で画像を貼れます">${ntcThumbs(i)}</div>
@@ -1499,7 +1510,9 @@ const SettingsApp = (function(){
       </div>`).join('') : `<div style="font-size:12px;color:var(--text2)">全体お知らせはありません</div>`;
     ntcItems.forEach((_, i) => ['ntcB' + i, 'ntcI' + i].forEach(id => ntcPasteOn(document.getElementById(id), i)));
   }
-  function ntcAdd(){ ntcItems.unshift({ title: '', text: '', imgs: [], top: false }); ntcRenderList(); const t = document.getElementById('ntcT0'); if(t) t.focus(); toast('いちばん上に足しました。タイトルと文を入れてください'); }
+  function ntcSetLv(i, v){ if(!ntcItems[i]) return; ntcItems[i].lv = v === 'must' ? 'must' : 'easy'; ntcRenderList(); saveNotice(); }
+  function ntcSetOneLv(v){ ntcOneLv = v === 'must' ? 'must' : 'easy'; }
+  function ntcAdd(){ ntcItems.unshift({ title: '', text: '', imgs: [], top: false, lv: 'easy' }); ntcRenderList(); const t = document.getElementById('ntcT0'); if(t) t.focus(); toast('いちばん上に足しました。タイトルと文を入れてください'); }
   function ntcEdit(i, k, v){ if(!ntcItems[i]) return; ntcItems[i][k] = v; saveNotice(); }
   function ntcSetTop(i, v){ if(!ntcItems[i]) return; ntcItems[i].top = !!v; saveNotice(); }
   function ntcSetOneTop(v){ ntcOneTop = !!v; }
@@ -1563,6 +1576,7 @@ const SettingsApp = (function(){
   function renderNotice(){
     ntcItems = ntcParseList(Store.getSettings().notice || '');
     ntcRenderList(); ntcPaint('one'); ntcPasteSetup();
+    const lvb = document.getElementById('castNoticeLv'); if(lvb && !lvb.innerHTML) lvb.innerHTML = ntcLvHtml('ntcOneLv', ntcOneLv, 'SettingsApp.ntcSetOneLv');
   }
 
   async function sendCastNotice(castName, message, title){
@@ -1571,7 +1585,7 @@ const SettingsApp = (function(){
     if(!message && !title && !ntcImgs.one.length){ toast('メッセージを入力してください'); return; }
     const sp1 = { text: (title ? title + '\n\n' : '') + message, imgs: ntcImgs.one.slice() };
     // 12/7：タイトルは1行目（キャストのアプリで「押すと開く」の見出しになる）
-    message = ntcJoin(title ? title + '\n' + message : (message || '📷 画像のお知らせ'), ntcImgs.one, ntcOneTop);
+    message = ntcJoin(title ? title + '\n' + message : (message || '📷 画像のお知らせ'), ntcImgs.one, ntcOneTop, ntcOneLv === 'must');
     setState('saving');
     try{
       await MasterGas._post({action:'addNotification', role:'cast', castName, type:'notice', message});
@@ -1590,7 +1604,7 @@ const SettingsApp = (function(){
       }).catch(()=>{});
       setState('saved');
       toast(castName+'さんに通知を送りました💌');
-      const mi=document.getElementById('castNoticeMsg'); if(mi)mi.value=''; const mt=document.getElementById('castNoticeTitle'); if(mt)mt.value=''; ntcImgs.one=[]; ntcOneTop=false; ntcPaint('one');
+      const mi=document.getElementById('castNoticeMsg'); if(mi)mi.value=''; const mt=document.getElementById('castNoticeTitle'); if(mt)mt.value=''; ntcImgs.one=[]; ntcOneTop=false; ntcOneLv='easy'; const lvb=document.getElementById('castNoticeLv'); if(lvb) lvb.innerHTML=ntcLvHtml('ntcOneLv','easy','SettingsApp.ntcSetOneLv'); ntcPaint('one');
       loadSentNotices(); // 送信後に一覧を更新
     }catch(e){
       setState('error'); toast('送信に失敗しました');
@@ -1836,7 +1850,7 @@ const SettingsApp = (function(){
            toggleCastExpand, toggleStore, setAlias,
            addStaff, removeStaff, updateStaffColor, confirmRemoveStaff, renderStaffList,
            saveNotice, sendCastNotice, loadSentNotices, ntcPick, ntcRemove, deleteNotice, saveAll,
-           ntcAdd, ntcEdit, ntcSetTop, ntcSetOneTop, ntcMove, ntcDel,
+           ntcAdd, ntcEdit, ntcSetTop, ntcSetOneTop, ntcMove, ntcDel, ntcSetLv, ntcSetOneLv,
            bulkRegenPw,
            setBizWeekly, addClosedDay, removeClosedDay, addSpecialDay, removeSpecialDay,
            setMinPeople, setStaffEmail, setStaffPw,

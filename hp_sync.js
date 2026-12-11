@@ -430,8 +430,9 @@
     if(/ダミー名が入っていない/.test(e)) return { why: 'キャスト管理にダミー名がありません', act: 'ok' };
     // 12/3：「シフトが入りませんでした：2026-12-16」を「読めませんでした」とまちがえていた（ゆう先生 NHF）。朝のロボットが毎朝もう一度入れる
     { const m = e.match(/入りませんでした[：:]\s*([\d\-、,\s]+)/); if(m){ const ds = m[1].split(/[、,\s]+/).filter(Boolean).map(d => { const p = d.split('-'); return p.length === 3 ? Number(p[1]) + '/' + Number(p[2]) : d; }).join('・'); return { why: `${ds} のシフトが入りませんでした（明日の朝、ロボットがもう一度入れます）`, act: 'retry' }; } }
-    if(/フォーム|形が変わ|門番|読めませんでした|parse/i.test(e)) return { why: 'ロボットが読めませんでした（媒体の画面が変わったかも）', act: 'report' };
+    // 12/11 ちはる（極門）：「〇〇に「千春」がいません（…フォーム…）」を「画面が変わった」とまちがえていた → いないを先に見る
     if(/がいません|見つかりません/.test(e)) return { why: 'この子が媒体に見つかりませんでした（名前がちがうかも）', act: 'retry' };
+    if(/フォーム|形が変わ|門番|読めませんでした|parse/i.test(e)) return { why: 'ロボットが読めませんでした（媒体の画面が変わったかも）', act: 'report' };
     if(/うまく入らなかった|『更新』|入らなかった/.test(e)) return { why: 'シフトが入りませんでした', act: 'retry' };
     if(/failed to start|Failed to send|BOOT_ERROR|WORKER|503|546|返事がありません|timeout|時間切れ/i.test(e)) return { why: 'ロボットが動けませんでした（混んでいたかも）', act: 'retry' };
     return { why: 'ロボットが読めませんでした（媒体の画面が変わったかも）', act: 'report' };
